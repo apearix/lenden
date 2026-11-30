@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Footer from "../../../components/common/Footer";
 import Icon from "../../../components/common/Icon";
 import { usePeople } from "../../../hooks/usePeople";
@@ -11,15 +11,25 @@ import { api } from "../../../lib/api";
 import { useLanguage } from "../../../components/common/LanguageProvider";
 
 export default function AddEntryPage() {
+  const searchParams = useSearchParams();
+  const initialPersonId = searchParams.get("personId") ?? "";
+  const urlType = searchParams.get("type");
+  const initialKind: EntryKind = urlType === "received" || urlType === "repayment" ? urlType : "given";
+
+  return (
+    <AddEntryForm
+      key={searchParams.toString()}
+      initialKind={initialKind}
+      initialPersonId={initialPersonId}
+    />
+  );
+}
+
+function AddEntryForm({ initialKind, initialPersonId }: { initialKind: EntryKind; initialPersonId: string }) {
   const router = useRouter();
   const { t } = useLanguage();
   const { people } = usePeople();
-  const [kind, setKind] = useState<EntryKind>(() => {
-    if (typeof window === "undefined") return "given";
-    const type = new URLSearchParams(window.location.search).get("type");
-    return type === "received" || type === "repayment" ? type : "given";
-  });
-  const [initialPersonId] = useState(() => typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("personId") ?? "");
+  const [kind, setKind] = useState<EntryKind>(initialKind);
   const [personId, setPersonId] = useState(initialPersonId);
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState("");

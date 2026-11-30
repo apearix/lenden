@@ -6,12 +6,21 @@ import { api } from "../../lib/api";
 import { makeInitials } from "../../lib/people";
 import { useLanguage } from "./LanguageProvider";
 import Icon from "./Icon";
+import { getUnreadNotificationCount, NOTIFICATION_EVENT } from "../../lib/reminders";
 
 export default function PageHeader() {
 	const [fullName, setFullName] = useState("");
 	const [avatarUrl, setAvatarUrl] = useState("");
 	const [profileLoading, setProfileLoading] = useState(true);
+	const [unreadNotifications, setUnreadNotifications] = useState(0);
 	const { t, language } = useLanguage();
+
+	useEffect(() => {
+		const syncUnread = () => setUnreadNotifications(getUnreadNotificationCount());
+		syncUnread();
+		window.addEventListener(NOTIFICATION_EVENT, syncUnread);
+		return () => window.removeEventListener(NOTIFICATION_EVENT, syncUnread);
+	}, []);
 
 	useEffect(() => {
 		const cachedAvatar = localStorage.getItem("lenden_avatar_url") || "";
@@ -34,8 +43,11 @@ export default function PageHeader() {
 					<span>Lenden</span>
 				</Link>
 				<div className="flex items-center gap-2">
-					<Link className="grid size-10 place-items-center rounded-[10px] text-white transition hover:bg-white/10" href="/notifications" aria-label="Notifications">
+					<Link className="relative grid size-10 place-items-center rounded-[10px] text-white transition hover:bg-white/10" href="/notifications" aria-label="Notifications">
 						<Icon name="bell" size={21} />
+						{unreadNotifications > 0 && (
+							<span className="absolute right-2 top-2 size-2 rounded-full bg-[#d5f86c]" aria-hidden="true" />
+						)}
 					</Link>
 					<Link className="grid size-[38px] place-items-center rounded-full border-2 border-white/30 bg-[#e8f7ed] text-[12px] font-bold text-[#07563f]" id="profile" href="/profile" aria-label="Your profile">
 						{profileLoading ? <span aria-hidden="true" className="size-full animate-pulse rounded-full bg-white/50" /> : avatarUrl ? <img className="size-full rounded-full object-cover" src={avatarUrl} alt="Profile avatar" /> : <span aria-hidden="true">{initials}</span>}

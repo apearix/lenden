@@ -10,6 +10,7 @@ import MobilePageHeader from "../../../components/common/MobilePageHeader";
 import { api, auth } from "../../../lib/api";
 import { useLanguage } from "../../../components/common/LanguageProvider";
 import ConfirmModal from "../../../components/common/ConfirmModal";
+import { getUnreadNotificationCount, NOTIFICATION_EVENT } from "../../../lib/reminders";
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -21,7 +22,14 @@ export default function ProfilePage() {
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
   const [deleteAccountModalOpen, setDeleteAccountModalOpen] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
   const { t, setLanguage: setAppLanguage } = useLanguage();
+  useEffect(() => {
+    const syncUnread = () => setUnreadNotifications(getUnreadNotificationCount());
+    syncUnread();
+    window.addEventListener(NOTIFICATION_EVENT, syncUnread);
+    return () => window.removeEventListener(NOTIFICATION_EVENT, syncUnread);
+  }, []);
   useEffect(() => {
     const cachedAvatar = localStorage.getItem("lenden_avatar_url") || "";
     void api.profile().then((profile) => {
@@ -38,26 +46,38 @@ export default function ProfilePage() {
       <div className="mx-auto flex h-[calc(100dvh-20px)] w-full min-h-0 flex-col overflow-hidden rounded-[22px] border border-[#d6e4da] bg-white shadow-[0_12px_30px_rgba(22,76,48,.1)] min-[701px]:w-[min(100%,1120px)] min-[701px]:min-h-[760px] max-[700px]:h-dvh max-[700px]:max-w-none max-[700px]:rounded-none max-[700px]:border-0 max-[700px]:shadow-none">
         <MobilePageHeader title="Profile" className="min-[701px]:top-0" />
         <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[76px] pt-[70px] min-[701px]:px-[38px] min-[701px]:pb-[48px] min-[701px]:pt-[104px]">
-          <section className="flex min-h-[108px] items-center gap-4 rounded-[17px] border border-[#dcebe0] bg-[linear-gradient(110deg,#f4fbf6,#e8f7ed)] px-5 pb-3 pt-3 shadow-[0_5px_18px_rgba(22,76,48,.05)] min-[701px]:min-h-[150px] min-[701px]:px-7 max-[480px]:min-h-[124px] max-[480px]:gap-[13px]" aria-label="Account profile">
+          <section className="relative isolate flex min-h-[108px] items-center gap-4 overflow-hidden rounded-[17px] border border-[#0b8159] bg-[linear-gradient(118deg,#064a37_0%,#08734f_55%,#0a6047_100%)] px-5 pb-3 pt-3 text-white shadow-[0_8px_24px_rgba(6,74,55,0.22)] min-[701px]:min-h-[150px] min-[701px]:px-7 max-[480px]:min-h-[124px] max-[480px]:gap-[13px]" aria-label="Account profile">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 -z-10"
+              style={{
+                backgroundImage:
+                  "repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.06) 0px, rgba(255, 255, 255, 0.06) 1px, transparent 1px, transparent 14px)",
+              }}
+            />
+            <div aria-hidden="true" className="pointer-events-none absolute -bottom-10 -right-8 -z-10 size-40 rounded-full border border-white/15" />
+            <div aria-hidden="true" className="pointer-events-none absolute -bottom-14 -right-12 -z-10 size-52 rounded-full border border-white/10" />
+            <div aria-hidden="true" className="pointer-events-none absolute -top-12 right-10 -z-10 size-32 rounded-full border border-white/10" />
             {profileLoading ? (
-              <div aria-label="Loading profile" className="size-[72px] flex-none animate-pulse rounded-full bg-[#cde8d6] min-[701px]:size-[92px]" />
+              <div aria-label="Loading profile" className="size-[72px] flex-none animate-pulse rounded-full bg-white/25 min-[701px]:size-[92px]" />
             ) : (
-              <div className="grid size-[72px] flex-none place-items-center overflow-hidden rounded-full border-2 border-[#08714f] bg-[#d7f2e1] text-[25px] font-bold text-[#08714f] min-[701px]:size-[92px] min-[701px]:text-[31px]">{avatarUrl ? <img className="size-full object-cover" src={avatarUrl} alt="Profile avatar" /> : makeInitials(name)}</div>
+              <div className="grid size-[72px] flex-none place-items-center overflow-hidden rounded-full border-2 border-white/80 bg-[#e8f7ed] text-[25px] font-bold text-[#075d43] shadow-[0_4px_14px_rgba(0,0,0,0.18)] min-[701px]:size-[92px] min-[701px]:text-[31px]">{avatarUrl ? <img className="size-full object-cover" src={avatarUrl} alt="Profile avatar" /> : makeInitials(name)}</div>
             )}
             {profileLoading ? (
               <div className="grid gap-2" aria-hidden="true">
-                <div className="h-6 w-36 animate-pulse rounded-md bg-[#cde8d6]" />
-                <div className="h-4 w-28 animate-pulse rounded-md bg-[#dceee2]" />
+                <div className="h-6 w-36 animate-pulse rounded-md bg-white/25" />
+                <div className="h-4 w-28 animate-pulse rounded-md bg-white/15" />
               </div>
             ) : (
-              <div><h2 className="m-0 text-[20px] font-bold leading-[1.2] text-[#18251f] min-[701px]:text-[25px] max-[480px]:text-[19px]">{name}</h2><p className="m-0 mt-[7px] text-[15px] text-[#56635c] min-[701px]:text-[16px]">{phone}</p></div>
+              <div><h2 className="m-0 text-[20px] font-bold leading-[1.2] text-white min-[701px]:text-[25px] max-[480px]:text-[19px]">{name}</h2><p className="m-0 mt-[7px] text-[15px] text-[#d8f3e5] min-[701px]:text-[16px]">{phone}</p></div>
             )}
           </section>
 
           <div className="mt-5 grid gap-[15px] min-[701px]:grid-cols-2 min-[701px]:gap-5">
           <section className="mb-[15px] overflow-hidden rounded-[14px] border border-[#e0e7e3] bg-white min-[701px]:mb-0" aria-label="Personal settings">
             <Link className="flex min-h-[50px] items-center gap-3 border-b border-[#e8edea] px-[14px] text-[#29352f] last:border-b-0 hover:bg-[#f7fbf8]" href="/profile/edit"><Icon name="profile" size={21} /><span className="flex-1 text-[14px] font-semibold">{t("Edit profile")}</span><Icon name="chevron" size={19} className="text-[#58675f]" /></Link>
-            <Link className="flex min-h-[50px] items-center gap-3 border-b border-[#e8edea] px-[14px] text-[#29352f] last:border-b-0 hover:bg-[#f7fbf8]" href="/notifications"><Icon name="bell" size={21} /><span className="flex-1 text-[14px] font-semibold">{t("Notifications")}</span><Icon name="chevron" size={19} className="text-[#58675f]" /></Link>
+            <Link className="flex min-h-[50px] items-center gap-3 border-b border-[#e8edea] px-[14px] text-[#29352f] last:border-b-0 hover:bg-[#f7fbf8]" href="/reminders"><Icon name="clock" size={21} /><span className="flex-1 text-[14px] font-semibold">{t("Reminders")}</span><Icon name="chevron" size={19} className="text-[#58675f]" /></Link>
+            <Link className="flex min-h-[50px] items-center gap-3 border-b border-[#e8edea] px-[14px] text-[#29352f] last:border-b-0 hover:bg-[#f7fbf8]" href="/notifications"><Icon name="bell" size={21} /><span className="flex-1 text-[14px] font-semibold">{t("Notifications")}</span>{unreadNotifications > 0 && <span className="grid min-w-5 place-items-center rounded-full bg-[#087354] px-1.5 py-0.5 text-[11px] font-bold text-white">{unreadNotifications}</span>}<Icon name="chevron" size={19} className="text-[#58675f]" /></Link>
             <label className="flex min-h-[50px] items-center gap-3 border-b border-[#e8edea] px-[14px] text-[#29352f] last:border-b-0 hover:bg-[#f7fbf8]"><Icon name="globe" size={21} /><span className="flex-1 text-[14px] font-semibold">{t("Language")}</span><select className="ml-auto max-w-[98px] bg-transparent text-[14px] outline-none" aria-label="Language" value={language} onChange={(event) => { const value = event.target.value; setLanguage(value); setAppLanguage(value as "English" | "हिन्दी"); void api.updateProfile({ language: value }).catch(() => undefined); }}><option>English</option><option>हिन्दी</option></select><Icon name="chevron" size={19} className="text-[#58675f]" /></label>
             <button aria-disabled="true" aria-pressed="false" className="flex min-h-[50px] w-full cursor-not-allowed items-center gap-3 border-b border-[#e8edea] px-[14px] text-left text-[#9aa69e] opacity-70 last:border-b-0" disabled type="button"><Icon name="shield" size={21} /><span className="flex-1 text-[14px] font-semibold">App lock</span><span aria-label="Off" className="relative h-[30px] w-[52px] flex-none rounded-full bg-[#d9dfda] p-[3px]"><span className="block size-6 rounded-full bg-white" /></span></button>
           </section>
