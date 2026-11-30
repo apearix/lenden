@@ -3,7 +3,7 @@ const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001").rep
 export type ApiOptions = Omit<RequestInit, "body"> & { body?: unknown };
 
 export async function apiRequest<T>(path: string, options: ApiOptions = {}): Promise<T> {
-  const token = typeof window !== "undefined" ? (localStorage.getItem("lenden_access_token") || sessionStorage.getItem("lenden_access_token")) : null;
+  const token = auth.getToken();
   const headers = new Headers(options.headers);
   const { body, ...requestOptions } = options;
   headers.set("Content-Type", "application/json");
@@ -14,7 +14,13 @@ export async function apiRequest<T>(path: string, options: ApiOptions = {}): Pro
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const payload = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(payload?.message || "Something went wrong");
+  if (!response.ok) {
+    if (response.status === 401 && token && !path.startsWith("/auth/")) {
+      auth.clearSession();
+      if (typeof window !== "undefined") window.location.replace("/login");
+    }
+    throw new Error(payload?.message || "Something went wrong");
+  }
   return payload as T;
 }
 
@@ -32,7 +38,16 @@ export const auth = {
   login: (email: string, password: string) => apiRequest<{ accessToken: string; user: User }>("/auth/login", { method: "POST", body: { email, password } }),
   resetPassword: (email: string, otp: string, password: string) => apiRequest<{ success: boolean }>("/auth/reset-password", { method: "POST", body: { email, otp, password } }),
   setPassword: (password: string) => apiRequest<{ success: boolean }>("/auth/set-password", { method: "POST", body: { password } }),
+  getToken() {
+    if (typeof window === "undefined") return null;
+    return localStorage.getItem("lenden_access_token") || sessionStorage.getItem("lenden_access_token");
+  },
   saveSession(session: { accessToken: string; user: User }, phoneNumber?: string, remember = true) {
+    for (const storage of [localStorage, sessionStorage]) {
+      storage.removeItem("lenden_access_token");
+      storage.removeItem("lenden_user");
+      storage.removeItem("lenden_phone");
+    }
     const storage = remember ? localStorage : sessionStorage;
     storage.setItem("lenden_access_token", session.accessToken);
     storage.setItem("lenden_user", JSON.stringify(session.user));

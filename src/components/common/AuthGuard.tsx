@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { auth } from "../../lib/api";
 
 export default function AuthGuard({ children }: { children: ReactNode }) {
   const router = useRouter();
@@ -14,7 +15,7 @@ export default function AuthGuard({ children }: { children: ReactNode }) {
       setChecking(false);
       return;
     }
-    if (!localStorage.getItem("lenden_access_token") && !sessionStorage.getItem("lenden_access_token")) {
+    if (!auth.getToken()) {
       router.replace("/");
       return;
     }

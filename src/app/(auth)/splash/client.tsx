@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { auth } from "../../../lib/api";
 
 export default function SplashClient() {
   const router = useRouter();
@@ -13,7 +14,7 @@ export default function SplashClient() {
       nextDot += 1;
       if (nextDot >= 3) {
         window.clearInterval(dotTimer);
-        router.replace("/welcome");
+        router.replace(auth.getToken() ? "/dashboard" : "/welcome");
         return;
       }
       setActiveDot(nextDot);

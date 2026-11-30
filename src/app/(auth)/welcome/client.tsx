@@ -1,8 +1,16 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect } from "react";
+import { auth } from "../../../lib/api";
 
 export default function WelcomeClient() {
+  const router = useRouter();
+
+  useEffect(() => {
+    if (auth.getToken()) router.replace("/dashboard");
+  }, [router]);
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-2 overflow-hidden bg-[radial-gradient(ellipse_at_50%_40%,#fff_0%,#f7f8f5_76%,#eef1ed_100%)] px-5 pb-5 pt-4 text-[#102b24] max-[480px]:h-dvh max-[480px]:min-h-0 max-[480px]:p-0 max-[480px]:bg-white">
       <section className="flex h-[min(650px,calc(100dvh-74px))] min-h-0 w-full max-w-[356px] flex-col items-center overflow-hidden rounded-[23px] border border-[#d2dfd9] bg-white/[.94] px-[18px] pb-[13px] pt-4 text-center shadow-[0_12px_30px_rgba(27,74,56,.1)] max-[480px]:h-dvh max-[480px]:max-w-none max-[480px]:rounded-none max-[480px]:border-0 max-[480px]:pb-[calc(13px+env(safe-area-inset-bottom))] max-[480px]:shadow-none" aria-labelledby="welcome-title">

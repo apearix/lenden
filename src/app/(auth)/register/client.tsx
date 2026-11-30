@@ -21,6 +21,10 @@ export default function RegisterClient() {
   const resendingRef = useRef(false);
 
   useEffect(() => {
+    if (auth.getToken()) router.replace("/dashboard");
+  }, [router]);
+
+  useEffect(() => {
     if (resendCooldown <= 0) return;
     const timer = window.setTimeout(() => setResendCooldown((current) => Math.max(current - 1, 0)), 1000);
     return () => window.clearTimeout(timer);
