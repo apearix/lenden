@@ -19,7 +19,8 @@ export default function AddEntryPage() {
     const type = new URLSearchParams(window.location.search).get("type");
     return type === "received" || type === "repayment" ? type : "given";
   });
-  const [personId, setPersonId] = useState(() => typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("personId") ?? "");
+  const [initialPersonId] = useState(() => typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("personId") ?? "");
+  const [personId, setPersonId] = useState(initialPersonId);
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState("");
   const [note, setNote] = useState("");
@@ -28,20 +29,22 @@ export default function AddEntryPage() {
   const [error, setError] = useState("");
   const savingRef = useRef(false);
   const selectedPerson = useMemo(() => people.find((person) => person.id === personId), [people, personId]);
-  const personLocked = Boolean(personId);
+  const personLocked = Boolean(initialPersonId);
+  const entryBackHref = initialPersonId ? `/people/${initialPersonId}` : "/dashboard";
 
   async function saveEntry(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (savingRef.current) return;
     const parsedAmount = Number(amount);
-    if (!selectedPerson || !Number.isFinite(parsedAmount) || parsedAmount <= 0) return;
+    const targetPersonId = selectedPerson?.id || initialPersonId;
+    if (!targetPersonId || !Number.isFinite(parsedAmount) || parsedAmount <= 0) return;
 
     savingRef.current = true;
     setSaving(true);
     setError("");
     try {
-      await api.addEntry({ contactId: selectedPerson.id, type: kind === "given" ? "I_GAVE" : "I_TOOK", amount: parsedAmount, date, note: note.trim() || undefined, dueDate: dueDate || undefined });
-      router.push(`/people/${selectedPerson.id}`);
+      await api.addEntry({ contactId: targetPersonId, type: kind === "given" ? "I_GAVE" : "I_TOOK", amount: parsedAmount, date, note: note.trim() || undefined, dueDate: dueDate || undefined });
+      router.push(`/people/${targetPersonId}`);
     } catch (cause) {
       savingRef.current = false;
       setSaving(false);
@@ -52,7 +55,7 @@ export default function AddEntryPage() {
   return (
     <div className="min-h-screen bg-[#f4f8f5] p-0 min-[701px]:px-5 min-[701px]:py-0">
       <div className="mx-auto flex h-dvh w-full min-h-0 flex-col overflow-hidden bg-white min-[701px]:w-[min(100%,1120px)] min-[701px]:min-h-[760px] min-[701px]:rounded-[20px] min-[701px]:border min-[701px]:border-[#d6e4da]">
-        <MobilePageHeader title="Add entry" backHref="/" action={<Icon name="back" size={25} />} />
+        <MobilePageHeader title="Add entry" backHref={entryBackHref} action={<Icon name="back" size={25} />} />
         <main className="min-h-0 flex-1 overflow-y-auto px-[18px] pb-[104px] pt-[62px]">
           <form className="flex min-h-full flex-col gap-[14px]" onSubmit={saveEntry}>
             <div className="sticky top-0 z-[4] -mx-[18px] bg-white px-[18px] pb-1" role="group" aria-label="Entry direction">
@@ -68,19 +71,15 @@ export default function AddEntryPage() {
                 </button>
               </div>
             </div>
-            <label className="grid gap-1.5 text-[13px] font-semibold text-[#293a30]">
-              <span>{t("Person")} <span className="text-[#c0393b]">*</span></span>
-              {personLocked ? (
-                <div className="flex h-[43px] items-center rounded-[9px] border border-[#d7e0da] bg-[#f4f8f5] px-3 text-sm text-[#293a30]">
-                  {selectedPerson?.name || "Loading person..."}
-                </div>
-              ) : (
+            {!personLocked && (
+              <label className="grid gap-1.5 text-[13px] font-semibold text-[#293a30]">
+                <span>{t("Person")} <span className="text-[#c0393b]">*</span></span>
                 <select className="h-[43px] w-full rounded-[9px] border border-[#d7e0da] bg-white px-3 text-sm outline-none focus:border-[#57b987] focus:shadow-[0_0_0_3px_#dff3e6]" required value={personId} onChange={(event) => setPersonId(event.target.value)}>
                   <option value="">Select a person</option>
                   {people.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
                 </select>
-              )}
-            </label>
+              </label>
+            )}
             <label className="grid gap-1.5 text-[13px] font-semibold text-[#293a30]">
               <span>{t("Amount")} <span className="text-[#c0393b]">*</span></span>
               <span className="flex h-[43px] items-center overflow-hidden rounded-[9px] border border-[#d7e0da] px-3 text-[#08714f]"><span>₹</span><input className="min-w-0 flex-1 border-0 bg-transparent px-2 text-sm text-[var(--foreground)] outline-none" min="1" required step="1" type="number" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="0" /></span>
