@@ -10,7 +10,7 @@ import MobilePageHeader from "../../../components/common/MobilePageHeader";
 import { api, auth } from "../../../lib/api";
 import { useLanguage } from "../../../components/common/LanguageProvider";
 import ConfirmModal from "../../../components/common/ConfirmModal";
-import { getUnreadNotificationCount, NOTIFICATION_EVENT } from "../../../lib/reminders";
+import { fetchNotifications, getUnreadNotificationCount, NOTIFICATION_EVENT } from "../../../lib/reminders";
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -28,6 +28,7 @@ export default function ProfilePage() {
     const syncUnread = () => setUnreadNotifications(getUnreadNotificationCount());
     syncUnread();
     window.addEventListener(NOTIFICATION_EVENT, syncUnread);
+    void fetchNotifications().catch(() => undefined);
     return () => window.removeEventListener(NOTIFICATION_EVENT, syncUnread);
   }, []);
   useEffect(() => {

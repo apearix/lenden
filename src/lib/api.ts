@@ -57,12 +57,21 @@ export const auth = {
     if (avatarUrl) localStorage.setItem("lenden_avatar_url", avatarUrl);
     else localStorage.removeItem("lenden_avatar_url");
   },
-  clearSession() { for (const storage of [localStorage, sessionStorage]) { storage.removeItem("lenden_access_token"); storage.removeItem("lenden_user"); storage.removeItem("lenden_phone"); } localStorage.removeItem("lenden_avatar_url"); },
+  clearSession() {
+    if (typeof window !== "undefined") {
+      const fcmToken = localStorage.getItem("lenden_fcm_token");
+      if (fcmToken && auth.getToken()) void api.unregisterDevice(fcmToken).catch(() => undefined);
+    }
+    for (const storage of [localStorage, sessionStorage]) { storage.removeItem("lenden_access_token"); storage.removeItem("lenden_user"); storage.removeItem("lenden_phone"); }
+    localStorage.removeItem("lenden_avatar_url");
+  },
 };
 
 export type User = { id: string; fullName: string; phoneNumber?: string | null; email?: string | null; avatarUrl?: string | null; language: string; appLockEnabled: boolean };
 export type ApiContact = { id: string; fullName: string; phoneNumber: string; initials: string; avatarUrl?: string | null; note?: string | null; balanceType: "TO_RECEIVE" | "TO_PAY" | "SETTLED"; balanceAmount: number };
 export type ApiTransaction = { id: string; contactId: string; contactName: string; type: "I_GAVE" | "I_TOOK"; title: string; amount: number; date: string; note?: string | null; dueDate?: string | null };
+export type ApiReminder = { id: string; title: string; amount?: number | null; dueDate: string; dueTime?: string | null; note?: string | null; completed: boolean; notifiedDue: boolean; createdAt: string };
+export type ApiNotification = { id: string; reminderId?: string | null; title: string; message: string; read: boolean; createdAt: string };
 
 export const api = {
   people: () => apiRequest<ApiContact[]>("/contacts"),
@@ -77,4 +86,15 @@ export const api = {
   updateProfile: (body: Partial<Pick<User, "fullName" | "language" | "appLockEnabled" | "avatarUrl">>) => apiRequest<{ profile: User }>("/users/me", { method: "PATCH", body }),
   deleteAccount: () => apiRequest<{ success: boolean }>("/users/me", { method: "DELETE" }),
   exportRecords: () => apiRequest<{ downloadUrl: string }>("/reports/export-records"),
+  reminders: () => apiRequest<ApiReminder[]>("/reminders"),
+  createReminder: (body: { title: string; amount?: number; dueDate: string; dueTime?: string; note?: string; timezoneOffsetMinutes?: number }) => apiRequest<{ reminder: ApiReminder; notification: ApiNotification }>("/reminders", { method: "POST", body }),
+  updateReminder: (id: string, body: { completed?: boolean; notifiedDue?: boolean }) => apiRequest<ApiReminder>(`/reminders/${id}`, { method: "PATCH", body }),
+  deleteReminder: (id: string) => apiRequest<{ success: boolean }>(`/reminders/${id}`, { method: "DELETE" }),
+  checkDueReminders: (localDate: string, localTime: string) => apiRequest<ApiNotification[]>("/reminders/check-due", { method: "POST", body: { localDate, localTime } }),
+  notifications: () => apiRequest<ApiNotification[]>("/notifications"),
+  registerDevice: (token: string, platform?: string) => apiRequest<{ success: boolean; id: string; pushEnabled: boolean }>("/notifications/register-device", { method: "POST", body: { token, platform } }),
+  unregisterDevice: (token: string) => apiRequest<{ success: boolean }>("/notifications/register-device", { method: "DELETE", body: { token } }),
+  markNotificationRead: (id: string) => apiRequest<ApiNotification>(`/notifications/${id}/read`, { method: "PATCH" }),
+  markAllNotificationsRead: () => apiRequest<{ success: boolean }>("/notifications/read-all", { method: "PATCH" }),
+  clearNotifications: () => apiRequest<{ success: boolean }>("/notifications", { method: "DELETE" }),
 };

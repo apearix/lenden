@@ -12,14 +12,16 @@ export default function LoginClient() {
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(() =>
+    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("reset") === "success"
+      ? "Password reset successfully. You can now log in."
+      : ""
+  );
 
   useEffect(() => {
     if (auth.getToken()) {
       router.replace("/dashboard");
-      return;
     }
-    if (new URLSearchParams(window.location.search).get("reset") === "success") setMessage("Password reset successfully. You can now log in.");
   }, [router]);
 
   async function login(event: FormEvent<HTMLFormElement>) {

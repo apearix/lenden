@@ -10,7 +10,8 @@ import { formatRupees } from "../../../lib/people";
 import {
   addReminder,
   deleteReminder,
-  getReminders,
+  fetchReminders,
+  getCachedReminders,
   REMINDER_EVENT,
   toggleReminder,
   type ReminderItem,
@@ -23,7 +24,9 @@ function getTodayDate() {
 
 export default function RemindersClient() {
   const { t } = useLanguage();
-  const [reminders, setReminders] = useState<ReminderItem[]>([]);
+  const [reminders, setReminders] = useState<ReminderItem[]>(getCachedReminders);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [title, setTitle] = useState("");
   const [amount, setAmount] = useState("");
   const [dueDate, setDueDate] = useState(getTodayDate);
@@ -32,13 +35,15 @@ export default function RemindersClient() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const sync = () => setReminders(getReminders());
-    sync();
+    const sync = () => setReminders(getCachedReminders());
     window.addEventListener(REMINDER_EVENT, sync);
+    void fetchReminders()
+      .catch((cause) => setError(cause instanceof Error ? cause.message : "Unable to load reminders."))
+      .finally(() => setLoading(false));
     return () => window.removeEventListener(REMINDER_EVENT, sync);
   }, []);
 
-  const today = useMemo(getTodayDate, []);
+  const today = useMemo(() => getTodayDate(), []);
 
   const sortedReminders = useMemo(() => {
     return [...reminders].sort((a, b) => {
@@ -47,8 +52,9 @@ export default function RemindersClient() {
     });
   }, [reminders]);
 
-  function handleAddReminder(event: FormEvent<HTMLFormElement>) {
+  async function handleAddReminder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (saving) return;
     const cleanTitle = title.trim();
     if (!cleanTitle) {
       setError(t("Enter a reminder title."));
@@ -65,20 +71,26 @@ export default function RemindersClient() {
       return;
     }
 
-    addReminder({
-      title: cleanTitle,
-      amount: parsedAmount,
-      dueDate,
-      dueTime: dueTime || undefined,
-      note,
-    });
-
-    setTitle("");
-    setAmount("");
-    setDueDate(getTodayDate());
-    setDueTime("");
-    setNote("");
+    setSaving(true);
     setError("");
+    try {
+      await addReminder({
+        title: cleanTitle,
+        amount: parsedAmount,
+        dueDate,
+        dueTime: dueTime || undefined,
+        note,
+      });
+      setTitle("");
+      setAmount("");
+      setDueDate(getTodayDate());
+      setDueTime("");
+      setNote("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to save reminder.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -162,11 +174,17 @@ export default function RemindersClient() {
             {error && <p className="m-0 text-xs text-[var(--red-700)]" role="alert">{error}</p>}
 
             <button
-              className="mt-1 flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] border-0 bg-[linear-gradient(110deg,#0b8159,#08734f)] px-4 text-sm font-bold text-white transition hover:brightness-105"
+              aria-busy={saving}
+              className="mt-1 flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] border-0 bg-[linear-gradient(110deg,#0b8159,#08734f)] px-4 text-sm font-bold text-white transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-80"
+              disabled={saving}
               type="submit"
             >
-              <Icon name="plus" size={18} />
-              {t("Add reminder")}
+              {saving ? (
+                <span aria-hidden="true" className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+              ) : (
+                <Icon name="plus" size={18} />
+              )}
+              {saving ? "Saving..." : t("Add reminder")}
             </button>
           </form>
 
@@ -178,7 +196,9 @@ export default function RemindersClient() {
               )}
             </div>
 
-            {sortedReminders.length > 0 ? (
+            {loading ? (
+              <p className="py-8 text-center text-sm text-[var(--muted)]">Loading reminders...</p>
+            ) : sortedReminders.length > 0 ? (
               <div className="space-y-2.5">
                 {sortedReminders.map((item) => {
                   const statusLabel = item.completed
@@ -202,7 +222,7 @@ export default function RemindersClient() {
                       <button
                         aria-label={item.completed ? "Mark reminder pending" : "Mark reminder done"}
                         className={`mt-0.5 grid size-6 flex-none place-items-center rounded-full border transition ${item.completed ? "border-[#087354] bg-[#087354] text-white" : "border-[#b9c9bf] bg-white text-transparent hover:border-[#087354]"}`}
-                        onClick={() => toggleReminder(item.id)}
+                        onClick={() => void toggleReminder(item.id, item.completed).catch(() => undefined)}
                         type="button"
                       >
                         <Icon name="check" size={14} />
@@ -220,7 +240,6 @@ export default function RemindersClient() {
                         <p className="m-0 mt-1 text-[12px] text-[#56635c]">
                           {formatDate(item.dueDate)}
                           {item.dueTime ? ` · ${item.dueTime}` : ""}
-                          {item.personName ? ` · ${item.personName}` : ""}
                           {item.amount ? ` · ${formatRupees(item.amount)}` : ""}
                         </p>
                         {item.note && <p className="m-0 mt-1 text-[11px] text-[var(--muted)]">{item.note}</p>}
@@ -229,7 +248,7 @@ export default function RemindersClient() {
                       <button
                         aria-label="Delete reminder"
                         className="grid size-8 flex-none place-items-center rounded-lg border-0 bg-transparent text-[#85928b] transition hover:bg-[#fff2f2] hover:text-[#c0393b]"
-                        onClick={() => deleteReminder(item.id)}
+                        onClick={() => void deleteReminder(item.id).catch(() => undefined)}
                         type="button"
                       >
                         <Icon name="trash" size={17} />

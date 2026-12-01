@@ -6,7 +6,7 @@ import { api } from "../../lib/api";
 import { makeInitials } from "../../lib/people";
 import { useLanguage } from "./LanguageProvider";
 import Icon from "./Icon";
-import { getUnreadNotificationCount, NOTIFICATION_EVENT } from "../../lib/reminders";
+import { fetchNotifications, getUnreadNotificationCount, NOTIFICATION_EVENT } from "../../lib/reminders";
 
 export default function PageHeader() {
 	const [fullName, setFullName] = useState("");
@@ -19,6 +19,7 @@ export default function PageHeader() {
 		const syncUnread = () => setUnreadNotifications(getUnreadNotificationCount());
 		syncUnread();
 		window.addEventListener(NOTIFICATION_EVENT, syncUnread);
+		void fetchNotifications().catch(() => undefined);
 		return () => window.removeEventListener(NOTIFICATION_EVENT, syncUnread);
 	}, []);
 

@@ -2,8 +2,22 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { checkDueReminders, NEW_NOTIFICATION_EVENT, type AppNotification } from "../../lib/reminders";
+import {
+  checkDueReminders,
+  fetchNotifications,
+  NEW_NOTIFICATION_EVENT,
+  syncFcmToken,
+  type AppNotification,
+} from "../../lib/reminders";
 import Icon from "./Icon";
+
+declare global {
+  interface Window {
+    __LENDEN_FCM_TOKEN__?: string;
+    __LENDEN_FCM_PLATFORM__?: string;
+    setLendenFcmToken?: (token: string, platform?: string) => void;
+  }
+}
 
 export default function ReminderWatcher() {
   const [banner, setBanner] = useState<AppNotification | null>(null);
@@ -22,14 +36,37 @@ export default function ReminderWatcher() {
       if (detail) showBanner(detail);
     }
 
+    function registerToken(token: string | null | undefined, platform?: string) {
+      if (!token) return;
+      void syncFcmToken(token, platform).catch(() => undefined);
+    }
+
+    function handleFcmEvent(event: Event) {
+      const detail = (event as CustomEvent<{ token?: string; platform?: string }>).detail;
+      registerToken(detail?.token, detail?.platform);
+    }
+
+    window.setLendenFcmToken = (token: string, platform?: string) => {
+      registerToken(token, platform);
+    };
+
+    const existingToken =
+      window.__LENDEN_FCM_TOKEN__ || localStorage.getItem("lenden_fcm_token");
+    const existingPlatform =
+      window.__LENDEN_FCM_PLATFORM__ || localStorage.getItem("lenden_fcm_platform") || undefined;
+    registerToken(existingToken, existingPlatform);
+
     window.addEventListener(NEW_NOTIFICATION_EVENT, handleNewNotification);
-    checkDueReminders();
+    window.addEventListener("lenden:fcm-token", handleFcmEvent);
+    void fetchNotifications().catch(() => undefined);
+    void checkDueReminders().catch(() => undefined);
     const interval = window.setInterval(() => {
-      checkDueReminders();
+      void checkDueReminders().catch(() => undefined);
     }, 30000);
 
     return () => {
       window.removeEventListener(NEW_NOTIFICATION_EVENT, handleNewNotification);
+      window.removeEventListener("lenden:fcm-token", handleFcmEvent);
       window.clearInterval(interval);
       if (hideTimer) window.clearTimeout(hideTimer);
     };

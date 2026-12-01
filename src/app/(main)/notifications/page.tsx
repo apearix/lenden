@@ -8,7 +8,8 @@ import MobilePageHeader from "../../../components/common/MobilePageHeader";
 import { useLanguage } from "../../../components/common/LanguageProvider";
 import {
   clearNotifications,
-  getNotifications,
+  fetchNotifications,
+  getCachedNotifications,
   markAllNotificationsRead,
   markNotificationRead,
   NOTIFICATION_EVENT,
@@ -28,12 +29,15 @@ function formatNotifTime(iso: string) {
 
 export default function NotificationsPage() {
   const { t } = useLanguage();
-  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [notifications, setNotifications] = useState<AppNotification[]>(getCachedNotifications);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const sync = () => setNotifications(getNotifications());
-    sync();
+    const sync = () => setNotifications(getCachedNotifications());
     window.addEventListener(NOTIFICATION_EVENT, sync);
+    void fetchNotifications()
+      .catch(() => undefined)
+      .finally(() => setLoading(false));
     return () => window.removeEventListener(NOTIFICATION_EVENT, sync);
   }, []);
 
@@ -44,7 +48,9 @@ export default function NotificationsPage() {
       <div className="mx-auto flex h-dvh w-full min-h-0 flex-col overflow-hidden bg-white min-[701px]:w-[min(100%,1120px)] min-[701px]:min-h-[760px] min-[701px]:rounded-[20px] min-[701px]:border min-[701px]:border-[#d6e4da]">
         <MobilePageHeader title="Notifications" backHref="/profile" action={<Icon name="back" size={25} />} />
         <main className="min-h-0 flex-1 overflow-y-auto px-4 pb-[104px] pt-[78px] min-[701px]:px-[38px]">
-          {notifications.length > 0 ? (
+          {loading && notifications.length === 0 ? (
+            <p className="py-10 text-center text-sm text-[var(--muted)]">Loading notifications...</p>
+          ) : notifications.length > 0 ? (
             <section className="space-y-3" aria-label="Notifications">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h1 className="m-0 text-base font-bold text-[#17231d]">
@@ -54,7 +60,7 @@ export default function NotificationsPage() {
                   {unreadCount > 0 && (
                     <button
                       className="rounded-lg border border-[#cde6d4] bg-[#eef8f1] px-2.5 py-1 text-xs font-bold text-[#075d43] hover:bg-[#dff3e6]"
-                      onClick={markAllNotificationsRead}
+                      onClick={() => void markAllNotificationsRead().catch(() => undefined)}
                       type="button"
                     >
                       {t("Mark all read")}
@@ -62,7 +68,7 @@ export default function NotificationsPage() {
                   )}
                   <button
                     className="rounded-lg border border-[#f1d6d6] bg-[#fff7f7] px-2.5 py-1 text-xs font-bold text-[#c0393b] hover:bg-[#ffeded]"
-                    onClick={clearNotifications}
+                    onClick={() => void clearNotifications().catch(() => undefined)}
                     type="button"
                   >
                     {t("Clear all")}
@@ -76,7 +82,7 @@ export default function NotificationsPage() {
                     className={`flex items-start gap-3 rounded-[14px] border p-3.5 transition ${item.read ? "border-[#e4ebe6] bg-white" : "border-[#b5e3c9] bg-[#f3fbf6]"}`}
                     key={item.id}
                     onClick={() => {
-                      if (!item.read) markNotificationRead(item.id);
+                      if (!item.read) void markNotificationRead(item.id).catch(() => undefined);
                     }}
                   >
                     <span className={`grid size-9 flex-none place-items-center rounded-full ${item.read ? "bg-[#eef3ef] text-[#5c6b63]" : "bg-[#dff5e7] text-[#087354]"}`}>

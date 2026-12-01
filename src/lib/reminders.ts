@@ -1,70 +1,39 @@
-export type ReminderItem = {
-  id: string;
-  title: string;
-  personId?: string;
-  personName?: string;
-  amount?: number;
-  dueDate: string;
-  dueTime?: string;
-  note?: string;
-  completed: boolean;
-  notifiedDue?: boolean;
-  createdAt: string;
-};
+import { api, type ApiNotification, type ApiReminder } from "./api";
 
-export type AppNotification = {
-  id: string;
-  reminderId?: string;
-  title: string;
-  message: string;
-  createdAt: string;
-  read: boolean;
-};
+export type ReminderItem = ApiReminder;
+export type AppNotification = ApiNotification;
 
-const REMINDERS_KEY = "lenden_reminders";
-const NOTIFICATIONS_KEY = "lenden_notifications";
 export const REMINDER_EVENT = "lenden:reminders-updated";
 export const NOTIFICATION_EVENT = "lenden:notifications-updated";
 export const NEW_NOTIFICATION_EVENT = "lenden:new-notification";
 
-function safeParse<T>(raw: string | null, fallback: T): T {
-  if (!raw) return fallback;
-  try {
-    return JSON.parse(raw) as T;
-  } catch {
-    return fallback;
-  }
+let cachedReminders: ReminderItem[] = [];
+let cachedNotifications: AppNotification[] = [];
+
+export function getCachedReminders(): ReminderItem[] {
+  return cachedReminders;
 }
 
-function makeId(prefix: string) {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return `${prefix}-${crypto.randomUUID()}`;
-  }
-  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-}
-
-export function getReminders(): ReminderItem[] {
-  if (typeof window === "undefined") return [];
-  return safeParse<ReminderItem[]>(localStorage.getItem(REMINDERS_KEY), []);
-}
-
-function saveReminders(items: ReminderItem[]) {
-  localStorage.setItem(REMINDERS_KEY, JSON.stringify(items));
-  window.dispatchEvent(new Event(REMINDER_EVENT));
-}
-
-export function getNotifications(): AppNotification[] {
-  if (typeof window === "undefined") return [];
-  return safeParse<AppNotification[]>(localStorage.getItem(NOTIFICATIONS_KEY), []);
-}
-
-function saveNotifications(items: AppNotification[]) {
-  localStorage.setItem(NOTIFICATIONS_KEY, JSON.stringify(items));
-  window.dispatchEvent(new Event(NOTIFICATION_EVENT));
+export function getCachedNotifications(): AppNotification[] {
+  return cachedNotifications;
 }
 
 export function getUnreadNotificationCount(): number {
-  return getNotifications().filter((item) => !item.read).length;
+  return cachedNotifications.filter((item) => !item.read).length;
+}
+
+function setRemindersCache(items: ReminderItem[]) {
+  cachedReminders = items;
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(REMINDER_EVENT));
+  }
+}
+
+function setNotificationsCache(items: AppNotification[]) {
+  cachedNotifications = items;
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(NOTIFICATION_EVENT));
+  }
 }
 
 export async function triggerBrowserNotification(title: string, body: string) {
@@ -82,130 +51,106 @@ export async function triggerBrowserNotification(title: string, body: string) {
   }
 }
 
-export function pushNotification(input: { reminderId?: string; title: string; message: string; notifyBrowser?: boolean }): AppNotification {
-  const entry: AppNotification = {
-    id: makeId("notif"),
-    reminderId: input.reminderId,
-    title: input.title,
-    message: input.message,
-    createdAt: new Date().toISOString(),
-    read: false,
-  };
-  const next = [entry, ...getNotifications()].slice(0, 50);
-  saveNotifications(next);
-  window.dispatchEvent(new CustomEvent(NEW_NOTIFICATION_EVENT, { detail: entry }));
-  if (input.notifyBrowser) {
-    void triggerBrowserNotification(entry.title, entry.message);
+function emitNewNotification(notification: AppNotification) {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(NEW_NOTIFICATION_EVENT, { detail: notification }));
   }
-  return entry;
+  void triggerBrowserNotification(notification.title, notification.message);
 }
 
-function formatReminderSchedule(dueDate: string, dueTime?: string) {
-  const dateLabel = new Date(`${dueDate}T00:00:00`).toLocaleDateString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
-  return dueTime ? `${dateLabel} at ${dueTime}` : dateLabel;
+export async function fetchReminders(): Promise<ReminderItem[]> {
+  const items = await api.reminders();
+  setRemindersCache(items);
+  return items;
 }
 
-export function addReminder(input: {
+export async function fetchNotifications(): Promise<AppNotification[]> {
+  const items = await api.notifications();
+  setNotificationsCache(items);
+  return items;
+}
+
+export async function syncFcmToken(token: string, platform?: string): Promise<void> {
+  const cleanToken = token.trim();
+  if (!cleanToken) return;
+  if (typeof window !== "undefined") {
+    localStorage.setItem("lenden_fcm_token", cleanToken);
+    if (platform) localStorage.setItem("lenden_fcm_platform", platform);
+  }
+  await api.registerDevice(cleanToken, platform);
+}
+
+export async function addReminder(input: {
   title: string;
-  personId?: string;
-  personName?: string;
   amount?: number;
   dueDate: string;
   dueTime?: string;
   note?: string;
-}): { reminder: ReminderItem; notification: AppNotification } {
-  const reminder: ReminderItem = {
-    id: makeId("rem"),
+}): Promise<{ reminder: ReminderItem; notification: AppNotification }> {
+  const result = await api.createReminder({
     title: input.title.trim(),
-    personId: input.personId || undefined,
-    personName: input.personName || undefined,
     amount: input.amount && input.amount > 0 ? input.amount : undefined,
     dueDate: input.dueDate,
     dueTime: input.dueTime || undefined,
     note: input.note?.trim() || undefined,
-    completed: false,
-    notifiedDue: false,
-    createdAt: new Date().toISOString(),
-  };
-  saveReminders([reminder, ...getReminders()]);
-
-  const parts = [reminder.title];
-  if (reminder.personName) parts.push(`(${reminder.personName})`);
-  if (reminder.amount) parts.push(`₹${reminder.amount.toLocaleString("en-IN")}`);
-  const schedule = formatReminderSchedule(reminder.dueDate, reminder.dueTime);
-
-  const notification = pushNotification({
-    reminderId: reminder.id,
-    title: "Reminder added",
-    message: `${parts.join(" ")} · ${schedule}`,
-    notifyBrowser: true,
+    timezoneOffsetMinutes: -new Date().getTimezoneOffset(),
   });
 
-  return { reminder, notification };
+  setRemindersCache([result.reminder, ...cachedReminders]);
+  setNotificationsCache([result.notification, ...cachedNotifications].slice(0, 50));
+  emitNewNotification(result.notification);
+
+  return result;
 }
 
-export function toggleReminder(id: string) {
-  const next = getReminders().map((item) =>
-    item.id === id ? { ...item, completed: !item.completed } : item
-  );
-  saveReminders(next);
+export async function toggleReminder(id: string, completed: boolean): Promise<ReminderItem> {
+  const updated = await api.updateReminder(id, { completed: !completed });
+  setRemindersCache(cachedReminders.map((item) => (item.id === id ? updated : item)));
+  return updated;
 }
 
-export function deleteReminder(id: string) {
-  saveReminders(getReminders().filter((item) => item.id !== id));
+export async function deleteReminder(id: string): Promise<void> {
+  await api.deleteReminder(id);
+  setRemindersCache(cachedReminders.filter((item) => item.id !== id));
 }
 
-export function markNotificationRead(id: string) {
-  saveNotifications(
-    getNotifications().map((item) => (item.id === id ? { ...item, read: true } : item))
-  );
+export async function markNotificationRead(id: string): Promise<void> {
+  const updated = await api.markNotificationRead(id);
+  setNotificationsCache(cachedNotifications.map((item) => (item.id === id ? updated : item)));
 }
 
-export function markAllNotificationsRead() {
-  saveNotifications(getNotifications().map((item) => ({ ...item, read: true })));
+export async function markAllNotificationsRead(): Promise<void> {
+  await api.markAllNotificationsRead();
+  setNotificationsCache(cachedNotifications.map((item) => ({ ...item, read: true })));
 }
 
-export function clearNotifications() {
-  saveNotifications([]);
+export async function clearNotifications(): Promise<void> {
+  await api.clearNotifications();
+  setNotificationsCache([]);
 }
 
-export function checkDueReminders(): AppNotification[] {
+export async function checkDueReminders(): Promise<AppNotification[]> {
   if (typeof window === "undefined") return [];
   const now = new Date();
-  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  const items = getReminders();
-  const newlyDue: AppNotification[] = [];
-  let changed = false;
-
-  const updated = items.map((item) => {
-    if (item.completed || item.notifiedDue) return item;
-    const targetTime = item.dueTime || "09:00";
-    const dueDateTime = new Date(`${item.dueDate}T${targetTime}:00`);
-    const isDue = item.dueDate < todayStr || (!Number.isNaN(dueDateTime.getTime()) && dueDateTime <= now);
-    if (!isDue) return item;
-
-    changed = true;
-    const detail = [
-      item.title,
-      item.personName ? `(${item.personName})` : "",
-      item.amount ? `₹${item.amount.toLocaleString("en-IN")}` : "",
-    ]
-      .filter(Boolean)
-      .join(" ");
-    const notif = pushNotification({
-      reminderId: item.id,
-      title: "Reminder due",
-      message: `${detail} · ${formatReminderSchedule(item.dueDate, item.dueTime)}`,
-      notifyBrowser: true,
-    });
-    newlyDue.push(notif);
-    return { ...item, notifiedDue: true };
-  });
-
-  if (changed) saveReminders(updated);
+  const localDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const localTime = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+  const newlyDue = await api.checkDueReminders(localDate, localTime);
+  if (newlyDue.length > 0) {
+    const existingIds = new Set(cachedNotifications.map((item) => item.id));
+    const uniqueNew = newlyDue.filter((item) => !existingIds.has(item.id));
+    if (uniqueNew.length > 0) {
+      setNotificationsCache([...uniqueNew, ...cachedNotifications].slice(0, 50));
+      setRemindersCache(
+        cachedReminders.map((item) =>
+          newlyDue.some((notif) => notif.reminderId === item.id)
+            ? { ...item, notifiedDue: true }
+            : item
+        )
+      );
+      for (const notif of uniqueNew) {
+        emitNewNotification(notif);
+      }
+    }
+  }
   return newlyDue;
 }
