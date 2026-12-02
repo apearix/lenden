@@ -81,6 +81,7 @@ export const api = {
   deletePerson: (id: string) => apiRequest<{ success: boolean }>(`/contacts/${id}`, { method: "DELETE" }),
   activity: (filter?: string, month?: string) => apiRequest<ApiTransaction[]>(`/transactions/activity?${new URLSearchParams({ ...(filter && filter !== "all" ? { filter } : {}), ...(month ? { month } : {}) })}`),
   addEntry: (body: { contactId: string; type: "I_GAVE" | "I_TOOK"; amount: number; date?: string; note?: string; dueDate?: string }) => apiRequest<ApiTransaction>("/transactions/add-entry", { method: "POST", body }),
+  deleteEntry: (id: string) => apiRequest<{ success: boolean }>(`/transactions/${id}`, { method: "DELETE" }),
   dashboard: () => apiRequest<{ userName: string; avatarInitials: string; netBalance: number; totalToReceive: number; totalToPay: number; pendingReminders: unknown[]; recentPeople: unknown[] }>("/dashboard/summary"),
   profile: () => apiRequest<User & { avatarInitials: string }>("/users/me"),
   updateProfile: (body: Partial<Pick<User, "fullName" | "language" | "appLockEnabled" | "avatarUrl">>) => apiRequest<{ profile: User }>("/users/me", { method: "PATCH", body }),

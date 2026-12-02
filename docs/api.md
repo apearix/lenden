@@ -127,6 +127,7 @@ All transaction routes are protected.
 | POST | /transactions/add-entry | Add a money entry |
 | GET | /transactions/by-contact/:contactId | List entries for a person |
 | GET | /transactions/activity | List activity with optional filters |
+| DELETE | /transactions/:id | Delete one transaction |
 
 Example entry:
 

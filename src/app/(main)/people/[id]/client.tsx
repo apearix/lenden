@@ -15,11 +15,13 @@ import ConfirmModal from "../../../../components/common/ConfirmModal";
 
 export default function PersonDetailsClient({ personId }: { personId: string }) {
   const router = useRouter();
-  const { people, ready } = usePeople();
-  const { entries } = useLedger();
+  const { people, ready, refresh: refreshPeople } = usePeople();
+  const { entries, setEntries } = useLedger();
   const [menuOpen, setMenuOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [entryToDelete, setEntryToDelete] = useState<(typeof entries)[number] | null>(null);
+  const [deletingEntry, setDeletingEntry] = useState(false);
   const person = people.find((entry) => entry.id === personId);
   const personEntries = entries.filter((entry) => entry.personId === personId).sort((first, second) => second.date.localeCompare(first.date));
 
@@ -68,9 +70,10 @@ export default function PersonDetailsClient({ personId }: { personId: string }) 
                 {personEntries.length ? personEntries.map((entry) => (
                   <div className="flex items-center gap-3 border-b border-[var(--line)] py-3" key={entry.id}>
                     <span className={`size-2.5 rounded-full ${entry.kind === "repayment" ? "bg-[#13a369]" : "bg-[#d54a4d]"}`} />
-                    <div><strong className="block text-sm">{entry.kind === "given" ? "Money given" : entry.kind === "repayment" ? "Repayment received" : "Money taken"}</strong>
+                    <div className="min-w-0 flex-1"><strong className="block text-sm">{entry.kind === "given" ? "Money given" : entry.kind === "repayment" ? "Repayment received" : "Money taken"}</strong>
                       <span className="block text-[11px] text-[var(--muted)]">{formatDate(entry.date)} · {formatRupees(entry.amount)}{entry.note ? ` · ${entry.note}` : ""}</span>
                     </div>
+                    <button aria-label={`Delete ${entry.kind === "repayment" ? "repayment" : "transaction"} of ${formatRupees(entry.amount)}`} className="grid size-9 shrink-0 place-items-center rounded-lg text-[#c0393b] hover:bg-[#fff3f3] disabled:opacity-50" disabled={deletingEntry} onClick={() => setEntryToDelete(entry)} type="button"><Icon name="trash" size={17} /></button>
                   </div>
                 )) : (
                   <p className="text-sm text-[var(--muted)]">No outstanding transactions.</p>
@@ -81,6 +84,7 @@ export default function PersonDetailsClient({ personId }: { personId: string }) 
         </main>
       </div>
       <ConfirmModal open={deleteModalOpen} title="Delete this person?" message={`This will also remove ${person?.name || "this person's"} transactions. This action cannot be undone.`} loading={deleting} onCancel={() => setDeleteModalOpen(false)} onConfirm={async () => { if (!person) return; setDeleting(true); try { await api.deletePerson(person.id); router.replace("/people"); } catch { setDeleting(false); } }} />
+      <ConfirmModal open={Boolean(entryToDelete)} title="Delete this transaction?" message={entryToDelete ? `This will permanently remove the ${entryToDelete.kind === "repayment" ? "repayment" : "transaction"} of ${formatRupees(entryToDelete.amount)}. This action cannot be undone.` : ""} loading={deletingEntry} onCancel={() => { if (!deletingEntry) setEntryToDelete(null); }} onConfirm={async () => { if (!entryToDelete) return; setDeletingEntry(true); try { await api.deleteEntry(entryToDelete.id); setEntries((current) => current.filter((entry) => entry.id !== entryToDelete.id)); setEntryToDelete(null); await refreshPeople(); } catch { /* Keep the record visible when the API delete fails. */ } finally { setDeletingEntry(false); } }} />
       <Footer active="People" />
     </div>
   );
